@@ -1,0 +1,5 @@
+name: GridMinecraftAgent
+version: '${version}'
+main: me.zort.grid.agent.minecraft.GridMinecraftAgentPlugin
+author: ZorTik
+description: An official Minecraft agent for Grid.

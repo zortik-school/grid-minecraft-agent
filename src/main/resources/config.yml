@@ -1,0 +1,3 @@
+agones:
+  health-check:
+    period: PT5S
