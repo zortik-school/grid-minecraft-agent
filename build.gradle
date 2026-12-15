@@ -13,8 +13,10 @@ dependencies {
     annotationProcessor 'org.projectlombok:lombok:1.18.28'
     compileOnly 'net.md-5:bungeecord-chat:1.12-SNAPSHOT'
     implementation 'net.infumia:agones4j:2.1.0'
+    implementation 'com.google.protobuf:protobuf-java:4.36.2'
     implementation 'io.grpc:grpc-stub:1.85.1'
     implementation 'io.grpc:grpc-protobuf:1.85.1'
+    runtimeOnly 'io.grpc:grpc-netty-shaded:1.85.1'
     implementation 'org.apache.tomcat:annotations-api:6.0.53'
     implementation 'com.github.ZorTik:validation-lib:0.0.1-pre6'
 }
@@ -58,13 +60,12 @@ shadowJar {
 
     def libsPackage = 'me.zort.grid.agent.minecraft.libs'
     relocate 'net.infumia', "${libsPackage}.net.infumia"
-    relocate 'agones.dev', "${libsPackage}.agones.dev"
     relocate 'io.grpc', "${libsPackage}.io.grpc"
+    relocate 'io.perfmark', "${libsPackage}.io.perfmark"
     relocate 'com.google', "${libsPackage}.com.google"
     relocate 'me.zort.validationlib', "${libsPackage}.me.zort.validationlib"
     relocate 'org.codehaus', "${libsPackage}.org.codehaus"
     relocate 'org.jspecify', "${libsPackage}.org.jspecify"
-    relocate 'grpc.gateway', "${libsPackage}.grpc.gateway"
 }
 
 assemble {

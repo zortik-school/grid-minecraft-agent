@@ -37,7 +37,7 @@ public class GridMinecraftAgentPlugin extends JavaPlugin {
 
         GridAgent agent = new GridAgent(agonesFactory.createAgones(), getLogger());
 
-        GridAgent.StartupResult startupResult = this.agent.startup();
+        GridAgent.StartupResult startupResult = agent.startup();
         if (startupResult.isSuccessful()) {
             this.agent = agent;
 

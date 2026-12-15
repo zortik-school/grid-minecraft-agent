@@ -6,6 +6,7 @@ import lombok.Getter;
 import net.infumia.agones4j.Agones;
 import org.bukkit.Bukkit;
 
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
@@ -17,8 +18,8 @@ public final class GridAgent {
     private final Agones agones;
     private final Logger logger;
 
-    private boolean started = false;
-    private boolean loaded = false;
+    private volatile boolean started = false;
+    private volatile boolean loaded = false;
 
     @Getter
     @AllArgsConstructor(access = AccessLevel.PRIVATE)
@@ -50,7 +51,6 @@ public final class GridAgent {
 
         started = true;
 
-        logger.info("Agent startup successful.");
         return new StartupResult(true, this::handleLoad);
     }
 
@@ -60,27 +60,45 @@ public final class GridAgent {
             return;
         }
 
-        logger.info("Health checking started.");
         agones.startHealthChecking();
-
+        logger.info("Health checking started.");
         loaded = true;
+
+        agones.readyFuture().whenComplete((ignored, throwable) -> {
+            if (throwable != null) {
+                logger.log(Level.SEVERE, "Failed to mark server as ready. Shutting down.", throwable);
+                shutdown();
+            } else {
+                logger.info("Server marked as ready.");
+            }
+        });
     }
 
     /**
      * Handles the shutdown of the agent.
      * Should be called only if the startup was successful.
      */
-    public void shutdown() {
+    public synchronized void shutdown() {
         if (!started) {
-            logger.warning("Agent shutdown called without a successful startup.");
             return;
         }
+        started = false;
 
         logger.info("Shutting down the agent.");
-        if (loaded) {
-            agones.stopHealthChecking();
+        try {
+            if (loaded) {
+                loaded = false;
+                agones.stopHealthChecking();
+            }
+        } catch (Exception e) {
+            logger.log(Level.WARNING, "Failed to stop health checking.", e);
         }
-        agones.shutdown();
+
+        try {
+            agones.shutdown();
+        } catch (Exception e) {
+            logger.log(Level.WARNING, "Failed to send shutdown signal to Agones.", e);
+        }
 
         // If the server is not already shutting down, a shutdown of an agent
         // should trigger a shutdown of the server as well.
