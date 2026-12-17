@@ -17,8 +17,9 @@ dependencies {
     implementation 'io.grpc:grpc-stub:1.85.1'
     implementation 'io.grpc:grpc-protobuf:1.85.1'
     runtimeOnly 'io.grpc:grpc-netty-shaded:1.85.1'
-    implementation 'org.apache.tomcat:annotations-api:6.0.53'
+    compileOnly 'org.apache.tomcat:annotations-api:6.0.53'
     implementation 'com.github.ZorTik:validation-lib:0.0.1-pre6'
+    implementation 'net.objecthunter:exp4j:0.4.8'
 }
 
 def targetJavaVersion = 8
@@ -66,6 +67,13 @@ shadowJar {
     relocate 'me.zort.validationlib', "${libsPackage}.me.zort.validationlib"
     relocate 'org.codehaus', "${libsPackage}.org.codehaus"
     relocate 'org.jspecify', "${libsPackage}.org.jspecify"
+    relocate 'net.objecthunter', "${libsPackage}.net.objecthunter"
+    relocate 'grpc.gateway', "${libsPackage}.grpc.gateway"
+    relocate 'android', "${libsPackage}.android"
+    relocate 'javax.annotation', "${libsPackage}.javax.annotation"
+
+    exclude '**/*.proto'
+    exclude 'grpc-gateway/**'
 }
 
 assemble {

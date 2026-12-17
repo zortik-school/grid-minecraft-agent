@@ -2,10 +2,18 @@ package me.zort.grid.agent.minecraft;
 
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
+import me.zort.grid.agent.minecraft.counters.engine.writer.AgonesCounterWriter;
+import me.zort.grid.agent.minecraft.counters.engine.evaluator.CounterEvaluatorService;
+import me.zort.grid.agent.minecraft.counters.CounterUpdaterService;
+import me.zort.grid.agent.minecraft.counters.engine.evaluator.Exp4jExpressionEvaluator;
 import net.infumia.agones4j.Agones;
 import org.bukkit.Bukkit;
+import org.bukkit.plugin.Plugin;
 
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -15,8 +23,12 @@ import java.util.logging.Logger;
  * @author ZorTik
  */
 public final class GridAgent {
+    private final Plugin plugin;
     private final Agones agones;
     private final Logger logger;
+    private final CounterUpdaterService counterUpdater;
+    @Getter
+    private final CounterEvaluatorService counterEvaluatorService;
 
     private volatile boolean started = false;
     private volatile boolean loaded = false;
@@ -32,9 +44,24 @@ public final class GridAgent {
         }
     }
 
-    public GridAgent(Agones agones, Logger logger) {
+    @Builder
+    public GridAgent(
+            Plugin plugin,
+            Agones agones,
+            Logger logger,
+            ScheduledExecutorService counterUpdaterExecutor,
+            ExecutorService counterTransferExecutor
+    ) {
+        this.plugin = plugin;
         this.agones = agones;
         this.logger = logger;
+        this.counterEvaluatorService = new CounterEvaluatorService(new Exp4jExpressionEvaluator());
+        this.counterUpdater = new CounterUpdaterService(
+                new AgonesCounterWriter(agones, counterTransferExecutor, logger),
+                counterEvaluatorService,
+                counterUpdaterExecutor,
+                logger
+        );
     }
 
     /**
@@ -43,7 +70,7 @@ public final class GridAgent {
      *
      * @return A {@link StartupResult} indicating whether the startup was successful and a hook to run on load.
      */
-    public StartupResult startup() {
+    synchronized StartupResult startup() {
         if (!agones.canHealthCheck()) {
             logger.severe("Agones cannot health check.");
             return StartupResult.failure();
@@ -54,7 +81,10 @@ public final class GridAgent {
         return new StartupResult(true, this::handleLoad);
     }
 
-    private void handleLoad() {
+    private synchronized void handleLoad() {
+        if (!started) {
+            return;
+        }
         if (loaded) {
             logger.warning("Agent load called multiple times. This is a forbidden operation.");
             return;
@@ -62,6 +92,7 @@ public final class GridAgent {
 
         agones.startHealthChecking();
         logger.info("Health checking started.");
+        counterUpdater.start();
         loaded = true;
 
         agones.readyFuture().whenComplete((ignored, throwable) -> {
@@ -78,7 +109,7 @@ public final class GridAgent {
      * Handles the shutdown of the agent.
      * Should be called only if the startup was successful.
      */
-    public synchronized void shutdown() {
+    synchronized void shutdown() {
         if (!started) {
             return;
         }
@@ -88,6 +119,7 @@ public final class GridAgent {
         try {
             if (loaded) {
                 loaded = false;
+                counterUpdater.stop();
                 agones.stopHealthChecking();
             }
         } catch (Exception e) {
@@ -102,6 +134,17 @@ public final class GridAgent {
 
         // If the server is not already shutting down, a shutdown of an agent
         // should trigger a shutdown of the server as well.
-        Bukkit.shutdown();
+        Runnable shutdownHook = Bukkit::shutdown;
+        if (Bukkit.isPrimaryThread()) {
+            shutdownHook.run();
+        } else {
+            if (!plugin.isEnabled()) {
+                logger.warning("Plugin is disabled and shutdown was called outside of main thread. " +
+                        "Skipping shutdown hook.");
+                return;
+            }
+
+            Bukkit.getScheduler().runTask(plugin, shutdownHook);
+        }
     }
 }
