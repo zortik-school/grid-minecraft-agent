@@ -1,8 +1,7 @@
 package me.zort.grid.agent.minecraft.counters;
 
-import me.zort.grid.agent.minecraft.counters.engine.evaluator.CounterEvaluatorService;
-import me.zort.grid.agent.minecraft.counters.engine.puller.CounterPuller;
-import me.zort.grid.agent.minecraft.counters.engine.writer.CounterWriter;
+import me.zort.grid.agent.minecraft.counters.resolver.CounterResolverService;
+import me.zort.grid.agent.minecraft.counters.writer.CounterWriter;
 
 import java.util.List;
 import java.util.concurrent.ScheduledExecutorService;
@@ -11,10 +10,15 @@ import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+/**
+ * A service that updates counters at a regular intervals.
+ *
+ * @author ZorTik
+ */
 public final class CounterUpdaterService {
     private final CounterWriter writer;
-    private final CounterPuller puller;
-    private final CounterEvaluatorService evaluator;
+    private final CounterRegistry puller;
+    private final CounterResolverService resolverService;
     private final ScheduledExecutorService executor;
     private final Logger logger;
 
@@ -29,13 +33,13 @@ public final class CounterUpdaterService {
      */
     public CounterUpdaterService(
             CounterWriter writer,
-            CounterEvaluatorService evaluator,
+            CounterResolverService resolverService,
             ScheduledExecutorService executor,
             Logger logger
     ) {
-        this.puller = new CounterPuller();
+        this.puller = new CounterRegistry();
         this.writer = writer;
-        this.evaluator = evaluator;
+        this.resolverService = resolverService;
         this.executor = executor;
         this.logger = logger;
     }
@@ -70,27 +74,37 @@ public final class CounterUpdaterService {
      * Handles the tick event.
      */
     private void handleTick() {
+        List<CounterSpec> counters;
         try {
-            List<CounterSpec> counters = puller.pullCountersForEvaluation();
-
-            for (CounterSpec counter : counters) {
-                String key = counter.getKey();
-                long evaluatedValue;
-                try {
-                    evaluatedValue = evaluator.evaluateCounter(counter);
-                } catch (IllegalArgumentException e) {
-                    logger.log(Level.WARNING, "Failed to evaluate counter: " + key, e);
-                    continue;
-                }
-
-                try {
-                    writer.writeCounterValue(key, evaluatedValue);
-                } catch (IllegalStateException e) {
-                    logger.log(Level.WARNING, "Failed to write counter value for: " + key, e);
-                }
-            }
+            counters = puller.pullCountersForEvaluation();
         } catch (Exception e) {
-            logger.log(Level.SEVERE, "An error occurred while handling counter update tick.", e);
+            logger.log(Level.SEVERE, "Failed to pull counters for evaluation.", e);
+            return;
+        }
+        for (CounterSpec counter : counters) {
+            String key = counter.getKey();
+            try {
+                resolverService.resolveCounter(counter)
+                        .thenAccept(value -> {
+                            if (value == null) {
+                                logger.log(Level.WARNING, "Counter '" + key + "' resolved to null.");
+                                return;
+                            }
+
+                            try {
+                                writer.writeCounterValue(key, value);
+                            } catch (IllegalStateException e) {
+                                logger.log(Level.WARNING, "Failed to write counter value for: " + key, e);
+                            }
+                        })
+                        .exceptionally(e -> {
+                            logger.log(Level.SEVERE, "Failed to resolve counter: " + key, e);
+
+                            return null;
+                        });
+            } catch (Exception e) {
+                logger.log(Level.SEVERE, "Failed to resolve counter: " + key, e);
+            }
         }
     }
 }

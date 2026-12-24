@@ -6,11 +6,5 @@ import lombok.Data;
 public class CounterSpec {
     private String key;
     private long defaultValue;
-    private Evaluator evaluator;
-
-    @Data
-    public static class Evaluator {
-        private String expr;
-        private int periodSeconds;
-    }
+    private int periodSeconds;
 }

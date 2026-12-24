@@ -1,9 +1,8 @@
-package me.zort.grid.agent.minecraft.counters.engine.puller;
+package me.zort.grid.agent.minecraft.counters;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
 import lombok.Getter;
-import me.zort.grid.agent.minecraft.counters.CounterSpec;
 
 import java.io.IOException;
 import java.io.Reader;
@@ -16,7 +15,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 
-public final class CounterPuller {
+public final class CounterRegistry {
     private static final Path COUNTERS_FILE_PATH = Paths.get("/etc/grid/counters.json");
     private static final Gson GSON = new Gson();
 
@@ -30,7 +29,7 @@ public final class CounterPuller {
      *
      * @throws IllegalStateException if the registry cannot be initialized.
      */
-    public CounterPuller() {
+    public CounterRegistry() {
         this.counters = loadCounterSpecs();
     }
 
@@ -43,9 +42,8 @@ public final class CounterPuller {
         final int currentSeconds = secondCounter++;
 
         return counters.stream()
-                .filter(counter -> counter.getEvaluator() != null)
-                .filter(counter -> counter.getEvaluator().getPeriodSeconds() > 0)
-                .filter(counter -> currentSeconds % counter.getEvaluator().getPeriodSeconds() == 0)
+                .filter(counter -> counter.getPeriodSeconds() > 0)
+                .filter(counter -> currentSeconds % counter.getPeriodSeconds() == 0)
                 .collect(Collectors.toList());
     }
 

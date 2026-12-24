@@ -1,4 +1,4 @@
-package me.zort.grid.agent.minecraft.counters.engine.writer;
+package me.zort.grid.agent.minecraft.counters.writer;
 
 import java.util.Objects;
 import java.util.Set;

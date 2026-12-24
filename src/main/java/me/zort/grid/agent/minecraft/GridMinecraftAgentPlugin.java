@@ -1,12 +1,11 @@
 package me.zort.grid.agent.minecraft;
 
+import lombok.Getter;
 import me.zort.grid.agent.minecraft.config.AgentConfig;
 import me.zort.grid.agent.minecraft.config.AgentConfigParser;
 import me.zort.grid.agent.minecraft.config.AgentConfigValidationException;
-import me.zort.grid.agent.minecraft.counters.engine.evaluator.CounterEvaluatorService;
-import me.zort.grid.agent.minecraft.counters.variable.CounterExpressionVariable;
+import me.zort.grid.agent.minecraft.counters.resolver.provider.CoreAggregateResolverProvider;
 import org.bukkit.Bukkit;
-import org.bukkit.World;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.concurrent.ExecutorService;
@@ -14,8 +13,11 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.logging.Level;
 
 public class GridMinecraftAgentPlugin extends JavaPlugin {
+    @Getter
     private GridAgent agent;
+    @Getter
     private TpsTracker tpsTracker;
+    @Getter
     private long startTimeMillis;
 
     private ScheduledExecutorService healthCheckExecutor;
@@ -24,8 +26,8 @@ public class GridMinecraftAgentPlugin extends JavaPlugin {
 
     @Override
     public void onEnable() {
-        this.startTimeMillis = System.currentTimeMillis();
         this.tpsTracker = new TpsTracker();
+        this.startTimeMillis = System.currentTimeMillis();
         saveDefaultConfig();
 
         AgentConfig agentConfig;
@@ -46,14 +48,21 @@ public class GridMinecraftAgentPlugin extends JavaPlugin {
 
         AgonesFactory agonesFactory = new AgonesFactory(agentConfig, healthCheckExecutor);
 
-        GridAgent agent = GridAgent.builder()
-                .agones(agonesFactory.createAgones())
-                .counterUpdaterExecutor(counterUpdaterExecutor)
-                .counterTransferExecutor(counterTransferExecutor)
-                .logger(getLogger())
-                .plugin(this)
-                .build();
-        registerDefaultVariables(agent.getCounterEvaluatorService());
+        GridAgent agent;
+        try {
+            agent = GridAgent.builder()
+                    .agones(agonesFactory.createAgones())
+                    .counterUpdaterExecutor(counterUpdaterExecutor)
+                    .counterTransferExecutor(counterTransferExecutor)
+                    .logger(getLogger())
+                    .plugin(this)
+                    .build();
+        } catch (Exception e) {
+            getLogger().log(Level.SEVERE, "Failed to initialize GridAgent", e);
+            Bukkit.getServer().shutdown();
+            return;
+        }
+        agent.getCounterResolverService().getProviderChain().addProvider(new CoreAggregateResolverProvider(this));
 
         GridAgent.StartupResult startupResult = agent.startup();
         if (startupResult.isSuccessful()) {
@@ -88,63 +97,5 @@ public class GridMinecraftAgentPlugin extends JavaPlugin {
         if (this.counterTransferExecutor != null && !this.counterTransferExecutor.isShutdown()) {
             this.counterTransferExecutor.shutdownNow();
         }
-    }
-
-    private void registerDefaultVariables(CounterEvaluatorService counterEvaluatorService) {
-        counterEvaluatorService.registerVariable(
-                "server.online_players",
-                CounterExpressionVariable.ofMainThreadResolver(this, v -> (long) Bukkit.getOnlinePlayers().size())
-        );
-        counterEvaluatorService.registerVariable(
-                "server.max_players",
-                CounterExpressionVariable.ofResolver(v -> (long) Bukkit.getMaxPlayers())
-        );
-        counterEvaluatorService.registerVariable(
-                "server.tps",
-                CounterExpressionVariable.ofMainThreadResolver(this, v -> tpsTracker.getTps())
-        );
-        counterEvaluatorService.registerVariable(
-                "server.worlds",
-                CounterExpressionVariable.ofMainThreadResolver(this, v -> (long) Bukkit.getWorlds().size())
-        );
-        counterEvaluatorService.registerVariable(
-                "server.loaded_chunks",
-                CounterExpressionVariable.ofMainThreadResolver(this, v -> {
-                    long total = 0;
-                    for (World world : Bukkit.getWorlds()) {
-                        total += world.getLoadedChunks().length;
-                    }
-                    return total;
-                })
-        );
-        counterEvaluatorService.registerVariable(
-                "server.entities",
-                CounterExpressionVariable.ofMainThreadResolver(this, v -> {
-                    long total = 0;
-                    for (World world : Bukkit.getWorlds()) {
-                        total += world.getEntities().size();
-                    }
-                    return total;
-                })
-        );
-        counterEvaluatorService.registerVariable(
-                "server.memory.used_mb",
-                CounterExpressionVariable.ofResolver(v -> {
-                    Runtime runtime = Runtime.getRuntime();
-                    return (runtime.totalMemory() - runtime.freeMemory()) / (1024L * 1024L);
-                })
-        );
-        counterEvaluatorService.registerVariable(
-                "server.memory.max_mb",
-                CounterExpressionVariable.ofResolver(v ->
-                        Runtime.getRuntime().maxMemory() / (1024L * 1024L)
-                )
-        );
-        counterEvaluatorService.registerVariable(
-                "server.uptime_seconds",
-                CounterExpressionVariable.ofResolver(v ->
-                        (System.currentTimeMillis() - startTimeMillis) / 1000L
-                )
-        );
     }
 }

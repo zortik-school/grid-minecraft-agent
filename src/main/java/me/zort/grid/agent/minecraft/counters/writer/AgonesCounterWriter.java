@@ -1,4 +1,4 @@
-package me.zort.grid.agent.minecraft.counters.engine.writer;
+package me.zort.grid.agent.minecraft.counters.writer;
 
 import net.infumia.agones4j.Agones;
 

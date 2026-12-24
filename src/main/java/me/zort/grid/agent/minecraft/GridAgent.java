@@ -4,10 +4,9 @@ import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
-import me.zort.grid.agent.minecraft.counters.engine.writer.AgonesCounterWriter;
-import me.zort.grid.agent.minecraft.counters.engine.evaluator.CounterEvaluatorService;
+import me.zort.grid.agent.minecraft.counters.writer.AgonesCounterWriter;
+import me.zort.grid.agent.minecraft.counters.resolver.CounterResolverService;
 import me.zort.grid.agent.minecraft.counters.CounterUpdaterService;
-import me.zort.grid.agent.minecraft.counters.engine.evaluator.Exp4jExpressionEvaluator;
 import net.infumia.agones4j.Agones;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
@@ -26,9 +25,9 @@ public final class GridAgent {
     private final Plugin plugin;
     private final Agones agones;
     private final Logger logger;
-    private final CounterUpdaterService counterUpdater;
+    private final CounterUpdaterService counterUpdaterService;
     @Getter
-    private final CounterEvaluatorService counterEvaluatorService;
+    private final CounterResolverService counterResolverService;
 
     private volatile boolean started = false;
     private volatile boolean loaded = false;
@@ -44,6 +43,16 @@ public final class GridAgent {
         }
     }
 
+    /**
+     * Creates a new instance of the GridAgent.
+     *
+     * @param plugin the plugin instance
+     * @param agones the Agones instance
+     * @param logger the logger instance
+     * @param counterUpdaterExecutor the executor service for counter updates
+     * @param counterTransferExecutor the executor service for counter transfers
+     * @throws IllegalStateException if the initialization fails
+     */
     @Builder
     public GridAgent(
             Plugin plugin,
@@ -55,10 +64,10 @@ public final class GridAgent {
         this.plugin = plugin;
         this.agones = agones;
         this.logger = logger;
-        this.counterEvaluatorService = new CounterEvaluatorService(new Exp4jExpressionEvaluator());
-        this.counterUpdater = new CounterUpdaterService(
+        this.counterResolverService = new CounterResolverService();
+        this.counterUpdaterService = new CounterUpdaterService(
                 new AgonesCounterWriter(agones, counterTransferExecutor, logger),
-                counterEvaluatorService,
+                counterResolverService,
                 counterUpdaterExecutor,
                 logger
         );
@@ -92,7 +101,7 @@ public final class GridAgent {
 
         agones.startHealthChecking();
         logger.info("Health checking started.");
-        counterUpdater.start();
+        counterUpdaterService.start();
         loaded = true;
 
         agones.readyFuture().whenComplete((ignored, throwable) -> {
@@ -119,7 +128,7 @@ public final class GridAgent {
         try {
             if (loaded) {
                 loaded = false;
-                counterUpdater.stop();
+                counterUpdaterService.stop();
                 agones.stopHealthChecking();
             }
         } catch (Exception e) {
